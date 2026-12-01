@@ -88,5 +88,6 @@ public class Main {
 
         printTimeline();
         printMetrics(processes);
+        sc.close();
     }
 }
