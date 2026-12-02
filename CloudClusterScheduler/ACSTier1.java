@@ -99,7 +99,7 @@ public class ACSTier1 {
                 next = pickNext();
                 inTier1 = true;
             } else if (!tier2.getQueue().isEmpty()) {
-                    Main.timeline.addAll(aging.applyAging(tier2, Main.currentTime));
+                aging.applyAging(tier2, Main.currentTime);
 
                 Map<Process, Integer> saved = new HashMap<>();
                 for (Process p : tier2.getQueue()) saved.put(p, p.startTime);
