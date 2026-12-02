@@ -7,49 +7,83 @@ import java.util.List;
 
 public class SchedulerGUI extends JFrame {
 
-    private final JTextField csField = new JTextField("1", 5);
-    private final JTextField quantumField = new JTextField("2", 5);
-    private final JTextArea processInput = new JTextArea(
-            "P1 0 6 3\n" +
-            "P2 1 4 1\n" +
-            "P3 2 2 2"
-    );
+    final JTextField idField = new JTextField(5);
+    final JTextField arrivalField = new JTextField(5);
+    final JTextField burstField = new JTextField(5);
+    final JTextField priorityField = new JTextField(5);
+    final JTextField csField = new JTextField(5);
+    final JTextField quantumField = new JTextField(5);
+
+    private final List<Process> savedProcesses = new ArrayList<>();
+    final JTextArea processListArea = new JTextArea();
     final JTextArea terminal = new JTextArea();
 
+    void addProcess() {
+        String id = idField.getText().trim();
+        int arrival = Integer.parseInt(arrivalField.getText().trim());
+        int burst = Integer.parseInt(burstField.getText().trim());
+        int priority = Integer.parseInt(priorityField.getText().trim());
+        savedProcesses.add(new Process(id, arrival, burst, priority));
+        refreshProcessList();
+        clearInputFields();
+    }
+
+    void clearProcesses() {
+        savedProcesses.clear();
+        refreshProcessList();
+    }
+
     void runSJF() {
-        List<Process> processes = readInputs();
-        if (processes == null) return;
+        List<Process> processes = prepareRun();
         SJF.run(processes);
         showOutput(processes);
     }
 
     void runACS() {
-        List<Process> processes = readInputs();
-        if (processes == null) return;
-        int quantum = readQuantum();
-        if (quantum <= 0) return;
+        List<Process> processes = prepareRun();
+        int quantum = Integer.parseInt(quantumField.getText().trim());
         ACSTier1.run(processes, quantum);
         showOutput(processes);
     }
 
     public SchedulerGUI() {
         super("Cloud Cluster Scheduler");
-        setSize(750, 600);
+        setSize(800, 620);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        JPanel paramsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 6));
-        paramsPanel.add(new JLabel("Context Switch (CS):"));
-        paramsPanel.add(csField);
-        paramsPanel.add(new JLabel("Quantum (Q for ACS):"));
-        paramsPanel.add(quantumField);
+        JPanel paramsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+        paramsRow.add(new JLabel("Context Switch (CS):"));
+        paramsRow.add(csField);
+        paramsRow.add(new JLabel("Quantum (Q for ACS):"));
+        paramsRow.add(quantumField);
 
-        processInput.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
-        processInput.setMargin(new Insets(6, 6, 6, 6));
-        JScrollPane inputScroll = new JScrollPane(processInput);
-        inputScroll.setBorder(BorderFactory.createTitledBorder(
-                "Processes (one per line: ID  Arrival  Burst  Priority)"
-        ));
+        JButton addButton = new JButton("Add Process");
+        addButton.addActionListener(e -> addProcess());
+        JButton clearButton = new JButton("Clear");
+        clearButton.addActionListener(e -> clearProcesses());
+
+        JPanel processRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        processRow.add(new JLabel("ID:"));
+        processRow.add(idField);
+        processRow.add(new JLabel("Arrival:"));
+        processRow.add(arrivalField);
+        processRow.add(new JLabel("Burst:"));
+        processRow.add(burstField);
+        processRow.add(new JLabel("Priority:"));
+        processRow.add(priorityField);
+        processRow.add(addButton);
+        processRow.add(clearButton);
+
+        JPanel fieldsPanel = new JPanel(new GridLayout(2, 1, 4, 4));
+        fieldsPanel.add(paramsRow);
+        fieldsPanel.add(processRow);
+
+        processListArea.setEditable(false);
+        processListArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
+        processListArea.setMargin(new Insets(6, 6, 6, 6));
+        JScrollPane listScroll = new JScrollPane(processListArea);
+        listScroll.setBorder(BorderFactory.createTitledBorder("Added Processes"));
 
         JButton sjfButton = new JButton("Run Preemptive SJF");
         sjfButton.addActionListener(e -> runSJF());
@@ -62,8 +96,8 @@ public class SchedulerGUI extends JFrame {
 
         JPanel topPanel = new JPanel(new BorderLayout(6, 6));
         topPanel.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
-        topPanel.add(paramsPanel, BorderLayout.NORTH);
-        topPanel.add(inputScroll, BorderLayout.CENTER);
+        topPanel.add(fieldsPanel, BorderLayout.NORTH);
+        topPanel.add(listScroll, BorderLayout.CENTER);
         topPanel.add(buttonPanel, BorderLayout.SOUTH);
 
         terminal.setEditable(false);
@@ -80,68 +114,36 @@ public class SchedulerGUI extends JFrame {
         add(splitPane);
     }
 
-    private List<Process> readInputs() {
-        Main.currentTime = 0;
-        Main.timeline.clear();
-
-        try {
-            int cs = Integer.parseInt(csField.getText().trim());
-            if (cs < 0) {
-                terminal.setText("Error: Context Switch (CS) must be >= 0.");
-                return null;
-            }
-            Main.contextSwitchTime = cs;
-        } catch (NumberFormatException ex) {
-            terminal.setText("Error: Context Switch (CS) must be a valid integer.");
-            return null;
-        }
-
-        List<Process> processes = new ArrayList<>();
-        String[] lines = processInput.getText().split("\\R");
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (line.isEmpty()) continue;
-
-            String[] parts = line.split("[\\s,]+");
-            if (parts.length != 4) {
-                terminal.setText("Error on line " + (i + 1) + ": expected 'ID Arrival Burst Priority'.");
-                return null;
-            }
-            try {
-                String id = parts[0];
-                int arrival = Integer.parseInt(parts[1]);
-                int burst = Integer.parseInt(parts[2]);
-                int priority = Integer.parseInt(parts[3]);
-                if (arrival < 0 || burst <= 0 || priority < 0) {
-                    terminal.setText("Error on line " + (i + 1) + ": arrival >= 0, burst > 0, priority >= 0 required.");
-                    return null;
-                }
-                processes.add(new Process(id, arrival, burst, priority));
-            } catch (NumberFormatException ex) {
-                terminal.setText("Error on line " + (i + 1) + ": Arrival, Burst, and Priority must be integers.");
-                return null;
-            }
-        }
-
-        if (processes.isEmpty()) {
-            terminal.setText("Error: Please enter at least one process.");
-            return null;
-        }
-        return processes;
+    private void clearInputFields() {
+        idField.setText("");
+        arrivalField.setText("");
+        burstField.setText("");
+        priorityField.setText("");
+        idField.requestFocusInWindow();
     }
 
-    private int readQuantum() {
-        try {
-            int quantum = Integer.parseInt(quantumField.getText().trim());
-            if (quantum <= 0) {
-                terminal.setText("Error: Quantum (Q) must be > 0.");
-                return -1;
-            }
-            return quantum;
-        } catch (NumberFormatException ex) {
-            terminal.setText("Error: Quantum (Q) must be a valid integer.");
-            return -1;
+    private void refreshProcessList() {
+        StringBuilder sb = new StringBuilder();
+        for (Process p : savedProcesses) {
+            sb.append(p.id)
+              .append("  |  Arrival: ").append(p.arrivalTime)
+              .append("  |  Burst: ").append(p.burstTime)
+              .append("  |  Priority: ").append(p.initialPriority)
+              .append("\n");
         }
+        processListArea.setText(sb.toString());
+    }
+
+    private List<Process> prepareRun() {
+        Main.currentTime = 0;
+        Main.timeline.clear();
+        Main.contextSwitchTime = Integer.parseInt(csField.getText().trim());
+
+        List<Process> copy = new ArrayList<>();
+        for (Process p : savedProcesses) {
+            copy.add(new Process(p.id, p.arrivalTime, p.burstTime, p.initialPriority));
+        }
+        return copy;
     }
 
     private void showOutput(List<Process> processes) {
